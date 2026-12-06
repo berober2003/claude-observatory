@@ -1,3 +1,5 @@
+> **Design doc.** This describes where the project is headed. What ships today is the terminal report in the README; the database, hook, statusline and dashboard below are planned, not built.
+
 # Claude Observatory — Product Requirements Document
 
 ## The Problem
@@ -133,11 +135,7 @@ The parser produces one summary per session:
 
 Estimated cost per session, computed from token counts and published model pricing:
 
-| Model | Input $/M | Output $/M | Cache Read $/M | Cache Write $/M |
-|-------|-----------|------------|----------------|-----------------|
-| claude-opus-4-6 | $15.00 | $75.00 | $1.50 | $18.75 |
-| claude-sonnet-4-6 | $3.00 | $15.00 | $0.30 | $3.75 |
-| claude-haiku-4-5 | $0.80 | $4.00 | $0.08 | $1.00 |
+Prices live in `src/claude_observatory/pricing.py` (list prices, per million tokens) and can be overridden with `--pricing`.
 
 **Important:** These are estimated costs based on API pricing. Subscription users (Pro, Max, Team) don't pay per-token — they pay a flat monthly fee. The estimates are still useful for understanding relative consumption and identifying waste, but they don't represent actual charges.
 
