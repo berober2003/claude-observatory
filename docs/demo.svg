@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="685" height="1068" viewBox="0 0 685 1068" font-family="Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="14">
+<rect width="100%" height="100%" rx="10" fill="#14171c"/>
+<circle cx="22" cy="20" r="6" fill="#ff5f57"/><circle cx="42" cy="20" r="6" fill="#febc2e"/><circle cx="62" cy="20" r="6" fill="#28c840"/>
+<text x="24" y="52" fill="#7d8590">$ claude-observatory --demo</text>
+<text x="24" y="76" fill="#79c0ff" xml:space="preserve">Claude Observatory  2026-11-06 to 2026-12-05</text>
+<text x="24" y="94" fill="#e6edf3" xml:space="preserve"></text>
+<text x="24" y="112" fill="#e6edf3" xml:space="preserve">  Sessions 60   Turns 2,480   Est. cost $123.44   Cache hit 98%</text>
+<text x="24" y="130" fill="#e6edf3" xml:space="preserve">  Tokens   in 51.8k   out 2.0M   cache read 193.5M   cache write 4.8M</text>
+<text x="24" y="148" fill="#e6edf3" xml:space="preserve"></text>
+<text x="24" y="166" fill="#79c0ff" xml:space="preserve">Cost per day (last 14 days)</text>
+<text x="24" y="184" fill="#e6edf3" xml:space="preserve">  Mon 11-23  █████████████            $6.22</text>
+<text x="24" y="202" fill="#e6edf3" xml:space="preserve">  Tue 11-24  █████████████████        $8.42</text>
+<text x="24" y="220" fill="#e6edf3" xml:space="preserve">  Wed 11-25  ██████████████           $6.87</text>
+<text x="24" y="238" fill="#e6edf3" xml:space="preserve">  Thu 11-26  ███                      $1.35</text>
+<text x="24" y="256" fill="#e6edf3" xml:space="preserve">  Fri 11-27                           </text>
+<text x="24" y="274" fill="#e6edf3" xml:space="preserve">  Sat 11-28  ███████████████████████  $11.38</text>
+<text x="24" y="292" fill="#e6edf3" xml:space="preserve">  Sun 11-29  ██████                   $3.04</text>
+<text x="24" y="310" fill="#e6edf3" xml:space="preserve">  Mon 11-30  ██                       $0.85</text>
+<text x="24" y="328" fill="#e6edf3" xml:space="preserve">  Tue 12-01  ████████                 $3.92</text>
+<text x="24" y="346" fill="#e6edf3" xml:space="preserve">  Wed 12-02                           </text>
+<text x="24" y="364" fill="#e6edf3" xml:space="preserve">  Thu 12-03  ████████████████████     $9.85</text>
+<text x="24" y="382" fill="#e6edf3" xml:space="preserve">  Fri 12-04  █████████                $4.25</text>
+<text x="24" y="400" fill="#e6edf3" xml:space="preserve">  Sat 12-05  ████████████████████████ $11.67</text>
+<text x="24" y="418" fill="#e6edf3" xml:space="preserve">  Sun 12-06                           </text>
+<text x="24" y="436" fill="#e6edf3" xml:space="preserve"></text>
+<text x="24" y="454" fill="#79c0ff" xml:space="preserve">By model</text>
+<text x="24" y="472" fill="#e6edf3" xml:space="preserve">  model              sessions  turns  est. cost</text>
+<text x="24" y="490" fill="#e6edf3" xml:space="preserve">  claude-sonnet-4-6        35   1496     $64.14</text>
+<text x="24" y="508" fill="#e6edf3" xml:space="preserve">  claude-opus-4-6          22    821     $56.97</text>
+<text x="24" y="526" fill="#e6edf3" xml:space="preserve">  claude-haiku-4-5          3    163      $2.33</text>
+<text x="24" y="544" fill="#e6edf3" xml:space="preserve"></text>
+<text x="24" y="562" fill="#79c0ff" xml:space="preserve">By project</text>
+<text x="24" y="580" fill="#e6edf3" xml:space="preserve">  project        sessions  turns  est. cost</text>
+<text x="24" y="598" fill="#e6edf3" xml:space="preserve">  web-app              30   1385     $75.10</text>
+<text x="24" y="616" fill="#e6edf3" xml:space="preserve">  data-pipeline        19    598     $27.58</text>
+<text x="24" y="634" fill="#e6edf3" xml:space="preserve">  docs-site            11    497     $20.77</text>
+<text x="24" y="652" fill="#e6edf3" xml:space="preserve"></text>
+<text x="24" y="670" fill="#79c0ff" xml:space="preserve">Most expensive sessions</text>
+<text x="24" y="688" fill="#e6edf3" xml:space="preserve">  started            project  turns  peak context  est. cost</text>
+<text x="24" y="706" fill="#e6edf3" xml:space="preserve">  12-05 10:39        web-app    106        221.9k      $9.32</text>
+<text x="24" y="724" fill="#e6edf3" xml:space="preserve">  11-06 20:45        web-app     98        204.1k      $8.50</text>
+<text x="24" y="742" fill="#e6edf3" xml:space="preserve">  11-12 03:56        web-app     97        211.5k      $8.41</text>
+<text x="24" y="760" fill="#e6edf3" xml:space="preserve">  11-08 05:10  data-pipeline     98        191.9k      $7.80</text>
+<text x="24" y="778" fill="#e6edf3" xml:space="preserve">  12-03 00:03      docs-site    121        253.3k      $7.24</text>
+<text x="24" y="796" fill="#e6edf3" xml:space="preserve"></text>
+<text x="24" y="814" fill="#79c0ff" xml:space="preserve">Long sessions</text>
+<text x="24" y="832" fill="#e6edf3" xml:space="preserve">  18 of 60 sessions ran 60+ turns and account for 73% of cost.</text>
+<text x="24" y="850" fill="#e6edf3" xml:space="preserve">  Context is re-read on every turn, so a fresh session is the cheapest fix.</text>
+<text x="24" y="868" fill="#e6edf3" xml:space="preserve"></text>
+<text x="24" y="886" fill="#79c0ff" xml:space="preserve">Top tools</text>
+<text x="24" y="904" fill="#e6edf3" xml:space="preserve">  Bash                   ████████████████████████ 591</text>
+<text x="24" y="922" fill="#e6edf3" xml:space="preserve">  Read                   █████████████████        421</text>
+<text x="24" y="940" fill="#e6edf3" xml:space="preserve">  Edit                   ██████████████           334</text>
+<text x="24" y="958" fill="#e6edf3" xml:space="preserve">  Grep                   █████████████            329</text>
+<text x="24" y="976" fill="#e6edf3" xml:space="preserve">  Write                  ████████                 203</text>
+<text x="24" y="994" fill="#e6edf3" xml:space="preserve">  Task                   ████                     104</text>
+<text x="24" y="1012" fill="#e6edf3" xml:space="preserve"></text>
+<text x="24" y="1030" fill="#79c0ff" xml:space="preserve">Cost is an estimate at API list prices. Subscription plans are flat-fee.</text>
+</svg>
