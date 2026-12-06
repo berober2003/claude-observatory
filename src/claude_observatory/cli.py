@@ -137,7 +137,7 @@ def _run(argv=None):
         prog="claude-observatory",
         description="Session-level analytics for Claude Code. Reads local transcripts only; sends nothing anywhere.")
     p.add_argument("--version", action="version", version=__version__)
-    p.add_argument("--days", type=int, default=30, help="only sessions started in the last N days (default 30)")
+    p.add_argument("--days", type=int, default=30, help="only sessions active in the last N days (default 30)")
     p.add_argument("--projects-dir", help="transcript folder (default ~/.claude/projects, or $CLAUDE_CONFIG_DIR/projects)")
     p.add_argument("--json", action="store_true", help="print one JSON object per session instead of the report")
     p.add_argument("--redact", action="store_true", help="replace project names with project-1, project-2... (for screenshots)")

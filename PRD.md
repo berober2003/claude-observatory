@@ -275,10 +275,10 @@ accounts:
 # Model pricing (override defaults if needed)
 pricing:
   claude-opus-4-6:
-    input: 15.00
-    output: 75.00
-    cache_read: 1.50
-    cache_write: 18.75
+    input: 5.00
+    output: 25.00
+    cache_read: 0.50
+    cache_write: 6.25
 
 # Dashboard
 dashboard:

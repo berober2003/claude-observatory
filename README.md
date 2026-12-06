@@ -22,7 +22,7 @@ claude-observatory --days 7     # shorter window, much faster
 claude-observatory --demo       # try it on made-up data first
 ```
 
-It finds your transcripts in `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`). On a big history the first run takes a while, because it reads every transcript in the window. About 3,400 sessions took 26 seconds on my laptop, and a 7-day window is a lot quicker.
+It finds your transcripts in `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`). On a big history the first run takes a while, because it reads every transcript in the window, so a shorter window is quicker.
 
 Other flags:
 
