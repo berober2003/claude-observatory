@@ -35,6 +35,8 @@ Other flags:
 
 ## What it measures
 
+Costs are API list prices. On a Pro or Max plan that is not what you paid; it shows what your usage is worth and where it went.
+
 - Sessions, turns, and tokens split into input, output, cache read and cache write
 - Cache hit rate across everything in the window
 - A short plain-English summary of where the money went

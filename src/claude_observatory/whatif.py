@@ -57,7 +57,7 @@ def summary_lines(sessions, money):
     first = min(s["start"] for s in sessions).astimezone().date()
     last = max(s["start"] for s in sessions).astimezone().date()
     days = (last - first).days + 1
-    out = ["You spent %s over %s across %s." % (money(total), _plural(days, "day"), _plural(len(sessions), "session"))]
+    out = ["At API prices, your usage comes to %s over %s across %s." % (money(total), _plural(days, "day"), _plural(len(sessions), "session"))]
     if len(sessions) > 5:
         top5 = sum(sorted((s["cost"] for s in sessions), reverse=True)[:5])
         out.append("The 5 most expensive sessions were %.0f%% of it." % (top5 / total * 100))
@@ -66,7 +66,7 @@ def summary_lines(sessions, money):
         for m, (_n, c) in s["by_model"].items():
             by_model[m] = by_model.get(m, 0.0) + c
     top_model, top_cost = max(by_model.items(), key=lambda kv: kv[1])
-    out.append("%.0f%% of the spend was on %s." % (top_cost / total * 100, top_model))
+    out.append("%.0f%% of it was on %s." % (top_cost / total * 100, top_model))
     target = step_down(top_model)
     if target:
         alt = sum(s["whatif"].get(target, {}).get(top_model, 0.0) for s in sessions)
