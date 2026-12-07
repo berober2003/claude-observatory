@@ -1,0 +1,233 @@
+# CI starter (harness standard, Life OS #7449). One workflow for every code repo.
+# Source of truth: claude-config/templates/ci/ci.yml. Install with templates/ci/install.sh.
+# Job name is `ci`: that is the check name the merge rule looks for.
+#
+# What runs (each step self-detects and skips when the repo has nothing for it):
+#   secrets     gitleaks over the commits in the PR / push (workflow_dispatch can scan all history)
+#   shell       bash -n on every tracked *.sh, shellcheck at severity error
+#   python      byte-compile every tracked *.py, ruff for syntax errors and undefined names,
+#               then the repo's own pytest suite if it has one
+#   node        pnpm / npm / yarn install from the lockfile, tsc --noEmit, then the repo's
+#               own `lint` and `test` scripts if they exist
+#
+# Tracked debt: list a stage in CI_SKIP (space separated: secrets shell python ruff typecheck lint tests;
+# `python` skips the whole Python stage, `ruff` skips only the ruff check so compile and pytest keep running)
+# and say why in the comment next to it. A skip is a visible, reviewed line, not a silent pass.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      full_history_scan:
+        description: Scan the whole git history for secrets
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI_SKIP: ""
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  RUFF_VERSION: "0.17.6"
+  PYTEST_VERSION: "9.2.0"
+
+jobs:
+  ci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect stacks
+        id: d
+        shell: bash
+        run: |
+          o() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
+          count() { git ls-files "$1" | grep -c . || true; }
+          tracked() { if [ "$(count "$1")" -gt 0 ]; then echo true; else echo false; fi; }
+          exists() { if [ -f "$1" ]; then echo true; else echo false; fi; }
+          o sh "$(tracked '*.sh')"
+          o py "$(tracked '*.py')"
+          o root_pkg "$(exists package.json)"
+          # Version inputs: a pinned file wins; otherwise the default. Empty string = leave that input unset.
+          if [ -f .python-version ]; then o pyver ""; o pyver_file .python-version; else o pyver 3.12; o pyver_file ""; fi
+          if [ -f .nvmrc ]; then o nodever ""; o nodever_file .nvmrc; else o nodever 22; o nodever_file ""; fi
+          # pip cache needs a dependency file or setup-python errors.
+          if [ "$(git ls-files | grep -cE '(^|/)(requirements[^/]*\.txt|pyproject\.toml)$' || true)" -gt 0 ]; then o pipcache pip; else o pipcache ""; fi
+          pm=npm; lock=""
+          if [ -f package-lock.json ]; then lock=npm; fi
+          if [ -f yarn.lock ]; then pm=yarn; lock=yarn; fi
+          if [ -f pnpm-lock.yaml ]; then pm=pnpm; lock=pnpm; fi
+          o pm "$pm"
+          o nodecache "$lock"
+          pinned=false
+          if [ -f package.json ] && grep -q '"packageManager"' package.json; then pinned=true; fi
+          if [ "$pinned" = true ]; then o pnpmver ""; else o pnpmver 10; fi
+          o pm_pinned "$pinned"
+          echo "package manager: $pm"
+
+      - name: Secret scan (gitleaks)
+        if: ${{ !contains(env.CI_SKIP, 'secrets') }}
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          FULL: ${{ inputs.full_history_scan }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/gl.tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gl.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gl.tgz" -C "$RUNNER_TEMP" gitleaks
+          opts=()
+          # An unreachable SHA (force-push, shallow clone) makes gitleaks scan nothing and exit 0: fall back to a full scan.
+          reachable() { git cat-file -e "$1^{commit}" 2>/dev/null; }
+          if [ "$FULL" = "true" ]; then
+            echo "scanning full history"
+          elif [ "$EVENT" = "pull_request" ] && reachable "$BASE_SHA" && reachable "$HEAD_SHA"; then
+            opts=(--log-opts="${BASE_SHA}..${HEAD_SHA}")
+          elif [ "$EVENT" = "push" ] && [ "${PUSH_BEFORE#0000000}" = "$PUSH_BEFORE" ] && reachable "$PUSH_BEFORE"; then
+            opts=(--log-opts="${PUSH_BEFORE}..HEAD")
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
+            opts=(--log-opts="-20")
+          fi
+          # No usable range (first push, unreachable SHA) falls through to a full scan.
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner "${opts[@]}" .
+
+      - name: Shell (bash -n, shellcheck)
+        if: ${{ steps.d.outputs.sh == 'true' && !contains(env.CI_SKIP, 'shell') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only POSIX-family shells: *.sh files whose shebang names python, zsh, node etc. are skipped.
+          list="${RUNNER_TEMP:-/tmp}/sh.list"; : > "$list"
+          git ls-files -z '*.sh' | while IFS= read -r -d '' f; do
+            if ! head -1 "$f" | grep -qE '^#!.*(python|zsh|fish|node|ruby|perl)'; then printf '%s\0' "$f" >> "$list"; fi
+          done
+          [ -s "$list" ] || exit 0
+          xargs -0 -n1 bash -n < "$list"
+          xargs -0 shellcheck -s bash -S error < "$list"
+
+      - name: Set up Python
+        if: ${{ steps.d.outputs.py == 'true' && !contains(env.CI_SKIP, 'python') }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ steps.d.outputs.pyver }}
+          python-version-file: ${{ steps.d.outputs.pyver_file }}
+          cache: ${{ steps.d.outputs.pipcache }}
+          cache-dependency-path: |
+            **/requirements*.txt
+            **/pyproject.toml
+
+      - name: Python (compile, ruff, pytest)
+        if: ${{ steps.d.outputs.py == 'true' && !contains(env.CI_SKIP, 'python') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git ls-files -z '*.py' | xargs -0 python -m py_compile
+          pip install --quiet "ruff==${RUFF_VERSION}"
+          # E9 syntax errors, F63 F7 broken constructs, F82 undefined names: real bugs only, no style.
+          if ! echo "$CI_SKIP" | grep -qw ruff; then
+            git ls-files -z '*.py' | xargs -0 ruff check --select E9,F63,F7,F82 --no-cache
+          fi
+          if ! echo "$CI_SKIP" | grep -qw tests; then
+            tests=false
+            [ -f pytest.ini ] && tests=true
+            grep -qs '\[tool.pytest' pyproject.toml && tests=true
+            n=$(git ls-files | grep -cE '(^|/)(test_[^/]*|[^/]*_test)\.py$' || true)
+            if [ "$n" -gt 0 ]; then tests=true; fi
+            if [ "$tests" = true ]; then
+              pip install --quiet "pytest==${PYTEST_VERSION}" || pip install --quiet pytest
+              declared=false
+              for f in requirements.txt requirements-dev.txt requirements-test.txt; do
+                if [ -f "$f" ]; then pip install --quiet -r "$f"; declared=true; fi
+              done
+              if [ -f pyproject.toml ] && ! ls requirements*.txt >/dev/null 2>&1; then
+                # Install the declared dependencies (project, dev/test extras, dev/test groups) without building the project:
+                # repos with `package = false` or a flat layout cannot `pip install -e .`.
+                python - <<'PY' > "$RUNNER_TEMP/pydeps.txt"
+          import tomllib
+          d = tomllib.load(open("pyproject.toml", "rb"))
+          p = d.get("project", {})
+          out = list(p.get("dependencies", []))
+          for k in ("dev", "test", "tests"):
+              out += p.get("optional-dependencies", {}).get(k, [])
+              out += [x for x in d.get("dependency-groups", {}).get(k, []) if isinstance(x, str)]
+          print("\n".join(out))
+          PY
+                if [ -s "$RUNNER_TEMP/pydeps.txt" ]; then pip install --quiet -r "$RUNNER_TEMP/pydeps.txt"; declared=true; fi
+              fi
+              rc=0
+              CI=true python -m pytest -q 2>&1 | tee "$RUNNER_TEMP/pytest.out" || rc=$?
+              if [ "$rc" -ne 0 ] && [ "$declared" = false ] && grep -qE 'ImportError|ModuleNotFoundError' "$RUNNER_TEMP/pytest.out"; then
+                echo "::warning::pytest failed on an import error and this repo declares no dependencies (no requirements*.txt, no pyproject dependencies): declare them, or add 'tests' to CI_SKIP with a reason."
+              fi
+              exit "$rc"
+            fi
+          fi
+
+      - name: Set up pnpm
+        if: ${{ steps.d.outputs.root_pkg == 'true' && steps.d.outputs.pm == 'pnpm' }}
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: ${{ steps.d.outputs.pnpmver }}
+
+      - name: Enable Corepack (yarn)
+        if: ${{ steps.d.outputs.root_pkg == 'true' && steps.d.outputs.pm == 'yarn' && steps.d.outputs.pm_pinned == 'true' }}
+        run: corepack enable
+
+      - name: Set up Node
+        if: ${{ steps.d.outputs.root_pkg == 'true' }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.d.outputs.nodever }}
+          node-version-file: ${{ steps.d.outputs.nodever_file }}
+          cache: ${{ steps.d.outputs.nodecache }}
+          package-manager-cache: ${{ steps.d.outputs.nodecache != '' }}
+
+      - name: Node (install, typecheck, lint, test)
+        if: ${{ steps.d.outputs.root_pkg == 'true' }}
+        shell: bash
+        env:
+          PM: ${{ steps.d.outputs.pm }}
+        run: |
+          set -euo pipefail
+          case "$PM" in
+            pnpm) pnpm install --frozen-lockfile ;;
+            yarn) yarn install --frozen-lockfile ;;
+            *)    if [ -f package-lock.json ]; then npm ci; else
+                    echo "::warning::no lockfile (package-lock.json, yarn.lock or pnpm-lock.yaml): installing without one, so this run is not reproducible. Commit a lockfile."
+                    npm install --no-audit --no-fund
+                  fi ;;
+          esac
+          run() { if [ "$PM" = npm ]; then npm run "$1" --if-present; else "$PM" run "$1"; fi; }
+          script() { node -e "const s=(require('./package.json').scripts||{})['$1'];process.exit(s&&!/no test specified/.test(s)?0:1)"; }
+          if ! echo "$CI_SKIP" | grep -qw typecheck; then
+            if script typecheck; then
+              run typecheck
+            elif [ -f tsconfig.json ]; then
+              case "$PM" in pnpm) tsc() { pnpm exec tsc "$@"; } ;; yarn) tsc() { yarn run tsc "$@"; } ;; *) tsc() { npx --no-install tsc "$@"; } ;; esac
+              # Astro writes its ambient types (import.meta.env, content collections) to .astro/ on sync; a clean checkout has none.
+              if grep -q '"astro"' package.json; then
+                case "$PM" in pnpm) pnpm exec astro sync ;; yarn) yarn run astro sync ;; *) npx --no-install astro sync ;; esac
+              fi
+              tsc --version >/dev/null 2>&1 || { echo "tsconfig.json found but typescript is not installed; add it or set CI_SKIP=typecheck with a reason"; exit 1; }
+              # A solution-style tsconfig (references, no files) checks nothing under --noEmit: build mode follows the references.
+              if grep -q '"references"' tsconfig.json; then tsc -b; else tsc --noEmit; fi
+            fi
+          fi
+          if script lint && ! echo "$CI_SKIP" | grep -qw lint; then run lint; fi
+          if script test && ! echo "$CI_SKIP" | grep -qw tests; then CI=true run test; fi
