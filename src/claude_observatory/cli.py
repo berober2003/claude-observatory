@@ -8,7 +8,8 @@ from datetime import datetime, timedelta, timezone
 from . import __version__
 from .demo import write_demo
 from .parser import default_projects_dir, load_sessions
-from .pricing import PRICING
+from .pricing import PRICING, price_for
+from .whatif import CAVEAT, HAIKU, SONNET, summary_lines, what_if_result
 
 BAR = "█"
 
@@ -40,12 +41,34 @@ def table(rows, headers):
     return [fmt(headers)] + [fmt(r) for r in rows]
 
 
-def build_report(sessions, redact, days):
+def namer(redact):
     names = {}
     def ws(name):
         if not redact:
             return name
         return names.setdefault(name, "project-%d" % (len(names) + 1))
+    return ws
+
+
+def what_if_lines(res):
+    L = ["What if you had used %s?" % res["model"]]
+    pct = res["saved"] / res["actual_cost"] * 100 if res["actual_cost"] else 0
+    L.append("  Actual %s   At %s %s   Saved %s (%.0f%%)" % (
+        money(res["actual_cost"]), res["model"], money(res["what_if_cost"]), money(res["saved"]), pct))
+    L.append("")
+    if res["top_sessions"]:
+        L.append("Top sessions by savings")
+        rows = [(datetime.fromisoformat(r["started"]).astimezone().strftime("%m-%d %H:%M"),
+                 r["project"], r["model"], r["turns"], money(r["actual_cost"]),
+                 money(r["what_if_cost"]), money(r["saved"])) for r in res["top_sessions"]]
+        L += table(rows, ("session", "project", "actual model", "turns", "actual", "what-if", "saved"))
+    else:
+        L.append("  No savings: every session is already on %s or a cheaper model." % res["model"])
+    return L
+
+
+def build_report(sessions, redact, days, targets=(), summary=True, ws=None):
+    ws = ws or namer(redact)
 
     total = defaultdict(float)
     by_model = defaultdict(lambda: [0, 0, 0.0])
@@ -83,6 +106,14 @@ def build_report(sessions, redact, days):
         human(total["input"]), human(total["output"]), human(total["cache_read"]), human(total["cache_write"])))
     if unpriced:
         L.append("  %d turns used a model with no price in the table and are not in the cost." % unpriced)
+
+    lines = summary_lines(sessions, money) if summary else []
+    if lines:
+        L.append("")
+        L.append("Where the money went")
+        L += ["  " + x for x in lines]
+        if lines[-1].startswith("Running"):
+            L.append("  " + CAVEAT)
 
     L.append("")
     L.append("Cost per day (last %d days)" % min(days, 14))
@@ -127,6 +158,13 @@ def build_report(sessions, redact, days):
         for name, n in top_t:
             label = name.split("__", 2)[-1] if name.startswith("mcp__") else name
             L.append("  %-22s %s %d" % (label[:22], bar(n, mx).ljust(24), n))
+    for t in targets:
+        L.append("")
+        L += what_if_lines(what_if_result(sessions, t, ws))
+    if targets:
+        if unpriced:
+            L.append("  %d turns on models with no price are left out of both sides." % unpriced)
+        L.append("  " + CAVEAT)
     L.append("")
     L.append("Cost is an estimate at API list prices. Subscription plans are flat-fee.")
     return "\n".join(L)
@@ -142,6 +180,9 @@ def _run(argv=None):
     p.add_argument("--json", action="store_true", help="print one JSON object per session instead of the report")
     p.add_argument("--redact", action="store_true", help="replace project names with project-1, project-2... (for screenshots)")
     p.add_argument("--pricing", help="JSON file of per-model prices to override the built-in table")
+    p.add_argument("--what-if", dest="what_if", action="append", default=[], metavar="MODEL",
+                   help="reprice every session at MODEL's rates (repeatable), e.g. --what-if claude-sonnet-5-5")
+    p.add_argument("--no-summary", action="store_true", help="hide the 'Where the money went' section")
     p.add_argument("--demo", action="store_true", help="run on synthetic data instead of your transcripts")
     a = p.parse_args(argv)
 
@@ -154,6 +195,13 @@ def _run(argv=None):
             print("Could not read --pricing file %s: %s" % (a.pricing, e), file=sys.stderr)
             return 2
 
+    targets = list(dict.fromkeys(a.what_if))
+    for t in targets:
+        if price_for(t, table_) is None:
+            print("No price for --what-if model %s. Known models: %s" % (t, ", ".join(sorted(table_))), file=sys.stderr)
+            return 2
+    load_targets = list(dict.fromkeys(targets + [x for x in (SONNET, HAIKU) if price_for(x, table_)]))
+
     tmp = None
     if a.demo:
         tmp = tempfile.TemporaryDirectory()
@@ -165,20 +213,32 @@ def _run(argv=None):
         print("No transcript folder at %s. Use Claude Code once, or pass --projects-dir." % root, file=sys.stderr)
         return 1
     since = datetime.now(timezone.utc) - timedelta(days=a.days)
-    sessions, bad = load_sessions(root, table_, since)
+    sessions, bad = load_sessions(root, table_, since, load_targets)
     if not sessions:
         print("No sessions found in the last %d days under %s. Try --days 365." % (a.days, root), file=sys.stderr)
         return 1
     if bad:
         print("Skipped %d unreadable transcript lines." % bad, file=sys.stderr)
     if a.json:
+        ws = namer(a.redact)
         for s in sessions:
             row = dict(s, start=s["start"].isoformat(), end=s["end"].isoformat())
+            row.pop("whatif")
             if a.redact:
                 row.pop("workspace"), row.pop("slug")
             print(json.dumps(row))
+        report = {}
+        if not a.no_summary:
+            report["summary"] = summary_lines(sessions, money)
+        if targets:
+            report["what_if"] = [what_if_result(sessions, t, ws) for t in targets]
+            report["unpriced_turns"] = sum(s["unpriced_turns"] for s in sessions)
+        if report:
+            if targets or report.get("summary"):
+                report["caveat"] = CAVEAT
+            print(json.dumps({"report": report}))
     else:
-        print(build_report(sessions, a.redact, a.days))
+        print(build_report(sessions, a.redact, a.days, targets, not a.no_summary))
     if tmp:
         tmp.cleanup()
     return 0

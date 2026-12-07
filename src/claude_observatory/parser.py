@@ -68,12 +68,17 @@ def _read_turns(path, is_sub):
     return turns, cwd, bad
 
 
-def load_sessions(projects_dir, table, since=None):
+def load_sessions(projects_dir, table, since=None, targets=()):
     """Return (sessions newest first, count of unreadable lines).
 
     Subagent transcripts (<session>/subagents/*.jsonl) are folded into their
     parent session. A turn that appears in several files belongs to the first
     one read: parent transcripts before subagent ones, then oldest file first.
+
+    targets are model names for the what-if repricing. Each priced turn is
+    repriced at the target's rates and the cheaper of the two prices is kept, so
+    a turn already on a cheaper model never shows a negative saving. The result
+    is s["whatif"][target][actual model] = USD.
     """
     root = Path(projects_dir)
     files = []
@@ -103,6 +108,7 @@ def load_sessions(projects_dir, table, since=None):
             "tokens": {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0},
             "cost": 0.0, "unpriced_turns": 0, "tools": {}, "subagent_turns": 0,
             "peak_context": 0, "by_model": {}, "by_day": {},
+            "whatif": {t: {} for t in targets},
         })
         if cwd and not s["workspace"]:
             s["workspace"] = _workspace(slug, cwd)
@@ -137,6 +143,10 @@ def load_sessions(projects_dir, table, since=None):
             else:
                 s["cost"] += c
                 bm[1] += c
+                for target in targets:
+                    tc = turn_cost(target, u, table)
+                    wm = s["whatif"][target]
+                    wm[model] = wm.get(model, 0.0) + (c if tc is None else min(c, tc))
                 day = t.astimezone().date().isoformat()
                 s["by_day"][day] = s["by_day"].get(day, 0.0) + c
             for name in tr["tools"]:
