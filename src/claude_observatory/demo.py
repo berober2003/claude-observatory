@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 PROJECTS = [("web-app", 0.5), ("data-pipeline", 0.3), ("docs-site", 0.2)]
-MODELS = [("claude-sonnet-4-6", 0.6), ("claude-opus-4-6", 0.3), ("claude-haiku-4-5", 0.1)]
+MODELS = [("claude-sonnet-5-5", 0.6), ("claude-opus-5-5", 0.3), ("claude-haiku-5-5", 0.1)]
 TOOLS = ["Bash", "Read", "Edit", "Grep", "Write", "Task"]
 
 
